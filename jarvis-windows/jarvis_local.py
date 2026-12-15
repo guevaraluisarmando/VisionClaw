@@ -78,12 +78,45 @@ async def entrypoint(ctx):
     from livekit.agents import Agent, AgentSession, RoomInputOptions
     if not ctx.job.room.name.startswith("vc-jarvis-"):
         return
+    def report(message):
+        print(f"[JARVIS {ctx.job.room.name[-6:]}] {message}", flush=True)
+
+    report("Solicitud recibida")
+    @ctx.room.on("disconnected")
+    def disconnected(*args):
+        report("Sala desconectada")
+
+    @ctx.room.on("track_subscribed")
+    def subscribed(track, publication, participant):
+        if participant.identity == "jarvis":
+            report(f"Pista recibida: {type(track).__name__}")
+
     await ctx.connect()
-    person = await ctx.wait_for_participant()
-    if person.identity != "jarvis":
+    report("Agente conectado, esperando al iPhone")
+    try:
+        await ctx.wait_for_participant(identity="jarvis")
+    except RuntimeError as exc:
+        if "room disconnected" not in str(exc).lower():
+            raise
+        report("Sala cerrada antes de detectar al iPhone")
         return
+    report("iPhone conectado, iniciando Gemini")
     session = AgentSession(llm=google.realtime.RealtimeModel(
         model=os.environ["GEMINI_MODEL"], voice="Puck"))
+    @session.on("agent_state_changed")
+    def agent_state(event):
+        report(f"Agente: {event.new_state}")
+
+    @session.on("user_state_changed")
+    def user_state(event):
+        report(f"Usuario: {event.new_state}")
+
+    @session.on("error")
+    def session_error(event):
+        error = getattr(event.error, "error", event.error)
+        status = getattr(error, "status_code", None)
+        report(f"Error de sesión: {type(error).__name__} " + (str(status) if isinstance(status, int) else ""))
+
     await session.start(
         room=ctx.room,
         record=False,
@@ -92,6 +125,7 @@ async def entrypoint(ctx):
             "Si no recibes video, dilo. No inventes detalles visuales. "
             "Solo conversas, no tienes acceso a otras aplicaciones.")),
         room_input_options=RoomInputOptions(video_enabled=True))
+    report("Saludo solicitado")
     session.generate_reply(instructions="Saluda a Luis en español y pregunta qué desea probar.")
 
 
