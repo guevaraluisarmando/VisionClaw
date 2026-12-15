@@ -80,6 +80,7 @@ async def entrypoint(ctx):
         model=os.environ["GEMINI_MODEL"], voice="Puck"))
     await session.start(
         room=ctx.room,
+        record=False,
         agent=Agent(instructions=(
             "Eres Jarvis, el asistente de Luis. Habla en español con respuestas breves. "
             "Si no recibes video, dilo. No inventes detalles visuales. "
@@ -205,6 +206,11 @@ if __name__ == "__main__":
         sys.argv[1:] = ["start"]
         cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint, host=HOST, num_idle_processes=1))
     else:
+        # Check the Google plugin before registering a worker or prompting for secrets.
+        try:
+            from livekit.plugins import google
+        except ImportError as exc:
+            raise SystemExit(f"No se pudo cargar Gemini ({exc.name}). Revisa requirements.txt y ejecuta Iniciar.cmd.")
         path = Path(os.environ["LOCALAPPDATA"]) / "VisionClawJarvis" / "config.dpapi"
         code = configure(path, sys.argv[1] if len(sys.argv) > 1 else "")
         try:
