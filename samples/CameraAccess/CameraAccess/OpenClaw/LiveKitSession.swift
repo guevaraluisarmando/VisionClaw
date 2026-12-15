@@ -417,7 +417,7 @@ final class LiveKitSession: NSObject, ObservableObject {
         NSLog("[LiveKit] camera unavailable, voice-only: %@", error.localizedDescription)
       }
       registerCaptionHandler()
-      registerCardHandler()
+      // Private voice mode does not accept remote web cards.
       state = .connected
       resetZoom()
       refreshAgentStatus()
@@ -670,18 +670,22 @@ final class LiveKitSession: NSObject, ObservableObject {
     if SettingsManager.shared.assistiveMode { body["profile"] = "assistive" }
     request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await PrivateGateway.session.data(for: request)
     guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
       if (response as? HTTPURLResponse)?.statusCode == 401 {
         // A revoked (or never-approved) account: drop the credential so the
         // sign-in gate returns at next launch instead of every call failing.
-        SettingsManager.shared.cloudGatewayToken = ""
+        PrivateGateway.clear()
         SettingsManager.shared.accountStatus = nil
       }
       let detail = OpenClawBridge.errorMessage(from: data) ?? "gateway error"
       throw NSError(domain: "LiveKitSession", code: 1, userInfo: [NSLocalizedDescriptionKey: detail])
     }
-    return try JSONDecoder().decode(Ticket.self, from: data)
+    let ticket = try JSONDecoder().decode(Ticket.self, from: data)
+    guard ticket.url.range(of: #"^wss://[a-zA-Z0-9-]+\.livekit\.cloud/?$"#, options: .regularExpression) != nil else {
+      throw URLError(.badURL)
+    }
+    return ticket
   }
 }
 

@@ -1,4 +1,6 @@
 import Foundation
+import CryptoKit
+import Security
 
 /// Which action-agent backend the app talks to. Both speak the same protocol;
 /// only the endpoint and token differ.
@@ -158,15 +160,8 @@ final class SettingsManager {
   }
 
   /// Full base URL of the hosted gateway, scheme included (e.g. "https://gw.example.com" or "http://1.2.3.4:8788").
-  var cloudGatewayURL: String {
-    get { defaults.string(forKey: Key.cloudGatewayURL.rawValue) ?? Secrets.cloudGatewayURL }
-    set { defaults.set(newValue, forKey: Key.cloudGatewayURL.rawValue) }
-  }
-
-  var cloudGatewayToken: String {
-    get { defaults.string(forKey: Key.cloudGatewayToken.rawValue) ?? Secrets.cloudGatewayToken }
-    set { defaults.set(newValue, forKey: Key.cloudGatewayToken.rawValue) }
-  }
+  var cloudGatewayURL: String { PrivateGateway.read()?.host ?? "" }
+  var cloudGatewayToken: String { PrivateGateway.read()?.token ?? "" }
 
   // MARK: - Account (Google sign-in)
 
@@ -206,6 +201,7 @@ final class SettingsManager {
   // MARK: - Reset
 
   func resetAll() {
+    PrivateGateway.clear()
     for key in [Key.geminiAPIKey, .geminiSystemPrompt, .agentBackend, .openClawHost, .openClawPort,
                 .openClawHookToken, .openClawGatewayToken, .cloudGatewayURL, .cloudGatewayToken,
                 .accountEmail, .accountStatus,
@@ -214,5 +210,58 @@ final class SettingsManager {
       defaults.removeObject(forKey: key.rawValue)
     }
     defaults.removeObject(forKey: Self.assistiveModeKey)
+  }
+}
+
+enum PrivateGateway {
+  struct Entry: Codable {
+    let host: String
+    let token: String
+  }
+
+  static func allowed(_ host: String) -> Bool {
+    let hash = SHA256.hash(data: Data(host.utf8)).map { String(format: "%02x", $0) }.joined()
+    return hash == "3b696096f7a475efd7ae6e63a3bf999e38fc197b815a2fd38690f96276bfad99"
+  }
+
+  private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+      completionHandler(nil)
+    }
+  }
+  static let session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+  private static var query: [String: Any] {
+    [kSecClass as String: kSecClassGenericPassword,
+     kSecAttrService as String: "Jarvis.PrivateGateway.v1",
+     kSecAttrAccount as String: "gateway"]
+  }
+  static func clear() {
+    SecItemDelete(query as CFDictionary)
+  }
+  static func read() -> Entry? {
+    UserDefaults.standard.removeObject(forKey: "cloudGatewayToken")
+    UserDefaults.standard.removeObject(forKey: "cloudGatewayURL")
+    var q = query
+    q[kSecReturnData as String] = true
+    var result: CFTypeRef?
+    guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess,
+          let data = result as? Data,
+          let entry = try? JSONDecoder().decode(Entry.self, from: data),
+          allowed(entry.host) else { return nil }
+    return entry
+  }
+  static func save(_ host: String, _ token: String) -> Bool {
+    guard allowed(host), let data = try? JSONEncoder().encode(Entry(host: host, token: token)) else { return false }
+    var q = query
+    q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    q[kSecValueData as String] = data
+    let status = SecItemAdd(q as CFDictionary, nil)
+    if status == errSecDuplicateItem {
+      return SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecSuccess
+    }
+    return status == errSecSuccess
   }
 }

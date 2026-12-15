@@ -41,10 +41,6 @@ struct SettingsView: View {
   @Environment(\.dismiss) private var dismiss
   private let settings = SettingsManager.shared
 
-  @State private var cloudGatewayURL: String = ""
-  @State private var cloudGatewayToken: String = ""
-  @State private var accountEmail: String?
-  @State private var showResetConfirmation = false
   @State private var gatewayStatus: GatewayStatus = .checking
   // Applies immediately rather than on Save: the root view observes the same
   // key and swaps the capture pipeline live.
@@ -67,128 +63,31 @@ struct SettingsView: View {
           .pickerStyle(.segmented)
         }
 
-        Section(header: Text("Intelligence"), footer: Text(intelligenceRaw == IntelligenceEngine.openai.rawValue
-          ? "OpenAI gpt-realtime. Applies to the next call."
-          : "Google Gemini Live. Applies to the next call.")) {
-          Picker("Model", selection: $intelligenceRaw) {
-            ForEach(IntelligenceEngine.allCases, id: \.rawValue) { engine in
-              Text(engine.label).tag(engine.rawValue)
-            }
-          }
-          .pickerStyle(.segmented)
-          Toggle("Show captions", isOn: $showCaptions)
+        Section(header: Text("Gemini Live")) {
+          Toggle("Mostrar subtítulos", isOn: $showCaptions)
+          Toggle("Modo accesible", isOn: $assistiveMode)
+          Text("Las llamadas usan LiveKit y Google Gemini.")
         }
-
-        Section(header: Text("Accessibility"), footer: Text(
-          "For blind and low-vision users. The assistant describes positions with clock directions, "
-            + "reads text word for word, speaks what is shown on cards, and never says a path is safe. "
-            + "The call also plays short sounds when it connects, drops, reconnects, ends, "
-            + "or pins a frame. Applies right away, redialing a live call.")) {
-          Toggle("Assistive mode", isOn: $assistiveMode)
-        }
-
-        // Cloud gateway is the only backend now.
-        if true {
-          Section {
-            if let accountEmail, !accountEmail.isEmpty {
-              HStack {
-                Text("Signed in as")
-                Spacer()
-                Text(accountEmail)
-                  .foregroundColor(.secondary)
-                  .lineLimit(1)
-                  .truncationMode(.middle)
-              }
-              Button("Sign out", role: .destructive) { signOut() }
-            }
-            HStack {
-              Text("Status")
-              Spacer()
-              GatewayStatusLabel(status: gatewayStatus)
-            }
-
-            NavigationLink("Connected Apps") {
-              ConnectedAppsView()
-            }
-
-            NavigationLink("Recent Tasks") {
-              RecentTasksView()
-            }
+        Section(header: Text("Servidor privado")) {
+          GatewayStatusLabel(status: gatewayStatus)
+          Button("Olvidar acceso", role: .destructive) {
+            PrivateGateway.clear()
+            gatewayStatus = .notConfigured
           }
-
-          // The URL and token ship with working defaults, so most people never
-          // need to see them; surfacing them as primary fields made a configured
-          // setup look like one awaiting setup.
-          Section {
-            DisclosureGroup("Gateway settings") {
-              VStack(alignment: .leading, spacing: 4) {
-                Text("Gateway URL")
-                  .font(.caption)
-                  .foregroundColor(.secondary)
-                TextField("https://gateway.example.com", text: $cloudGatewayURL)
-                  .autocapitalization(.none)
-                  .disableAutocorrection(true)
-                  .keyboardType(.URL)
-                  .font(.system(.body, design: .monospaced))
-              }
-
-              VStack(alignment: .leading, spacing: 4) {
-                Text("Access Token")
-                  .font(.caption)
-                  .foregroundColor(.secondary)
-                TextField("Your gateway access token", text: $cloudGatewayToken)
-                  .autocapitalization(.none)
-                  .disableAutocorrection(true)
-                  .font(.system(.body, design: .monospaced))
-              }
-            }
+          if gatewayStatus == .notConfigured {
+            Text("Cierra y vuelve a abrir la app para conectar el servidor.")
           }
-        }
-
-        Section {
-          Button("Reset to Defaults") {
-            showResetConfirmation = true
-          }
-          .foregroundColor(.red)
         }
       }
-      .navigationTitle("Settings")
-      .navigationBarTitleDisplayMode(.inline)
+      .navigationTitle("Ajustes")
       .toolbar {
-        ToolbarItem(placement: .navigationBarLeading) {
-          Button("Cancel") {
-            dismiss()
-          }
-        }
         ToolbarItem(placement: .navigationBarTrailing) {
-          Button("Save") {
-            save()
-            dismiss()
-          }
-          .fontWeight(.semibold)
+          Button("Listo") { dismiss() }
         }
       }
-      .alert("Reset Settings", isPresented: $showResetConfirmation) {
-        Button("Reset", role: .destructive) {
-          settings.resetAll()
-          loadCurrentValues()
-        }
-        Button("Cancel", role: .cancel) {}
-      } message: {
-        Text("This will reset all settings to the values built into the app.")
-      }
-      .onAppear {
-        loadCurrentValues()
-      }
-      .task {
-        await refreshGatewayStatus()
-      }
+      .task { await refreshGatewayStatus() }
     }
   }
-
-  /// Ask the gateway for something that needs a valid token. /apps is the
-  /// cheapest such route, and distinguishing 401 from a transport failure is
-  /// the whole point -- they need opposite fixes.
   private func refreshGatewayStatus() async {
     
     gatewayStatus = .checking
@@ -203,7 +102,7 @@ struct SettingsView: View {
     request.setValue("Bearer \(GeminiConfig.agentToken)", forHTTPHeaderField: "Authorization")
 
     do {
-      let (_, response) = try await URLSession.shared.data(for: request)
+      let (_, response) = try await PrivateGateway.session.data(for: request)
       let code = (response as? HTTPURLResponse)?.statusCode ?? 0
       switch code {
       case 200: gatewayStatus = .ready
@@ -215,24 +114,4 @@ struct SettingsView: View {
     }
   }
 
-  private func loadCurrentValues() {
-    cloudGatewayURL = settings.cloudGatewayURL
-    cloudGatewayToken = settings.cloudGatewayToken
-    accountEmail = settings.accountEmail
-  }
-
-  /// Drops the gateway credential; the sign-in gate returns at next launch.
-  private func signOut() {
-    settings.cloudGatewayToken = ""
-    settings.accountEmail = nil
-    settings.accountStatus = nil
-    cloudGatewayToken = ""
-    accountEmail = nil
-    gatewayStatus = .notConfigured
-  }
-
-  private func save() {
-    settings.cloudGatewayURL = cloudGatewayURL.trimmingCharacters(in: .whitespacesAndNewlines)
-    settings.cloudGatewayToken = cloudGatewayToken.trimmingCharacters(in: .whitespacesAndNewlines)
-  }
 }

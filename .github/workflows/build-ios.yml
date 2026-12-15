@@ -1,7 +1,7 @@
 name: Build iOS IPA (unsigned)
 on:
   push:
-    branches: [jarvis-windows]
+    branches: [jarvis-private]
     paths: ['.github/workflows/build-ios.yml', 'samples/CameraAccess/**']
   workflow_dispatch:
 permissions:
@@ -20,14 +20,24 @@ jobs:
         run: |
           xcodebuild -version
           xcodebuild -project CameraAccess.xcodeproj -scheme CameraAccess -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/visionclaw-build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" build
+      - name: Check privacy settings of compiled app
+        run: |
+          APP="$RUNNER_TEMP/visionclaw-build/Build/Products/Release-iphoneos/CameraAccess.app"
+          for k in NSCalendarsFullAccessUsageDescription NSRemindersFullAccessUsageDescription; do
+            if plutil -extract "$k" raw "$APP/Info.plist" >/dev/null 2>&1; then exit 1; fi
+          done
+          for k in NSBluetoothAlwaysUsageDescription NSMicrophoneUsageDescription NSCameraUsageDescription; do
+            plutil -extract "$k" raw "$APP/Info.plist" >/dev/null
+          done
+          if grep -aFq 'api.visionagents.app' "$APP/CameraAccess"; then exit 1; fi
       - name: Package unsigned IPA
         run: |
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/visionclaw-build/Build/Products/Release-iphoneos/CameraAccess.app" "$RUNNER_TEMP/ipa/Payload/"
           cd "$RUNNER_TEMP/ipa"
-          zip -qry "$RUNNER_TEMP/VisionClaw-unsigned.ipa" Payload
+          zip -qry "$RUNNER_TEMP/Jarvis-Private-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: VisionClaw-unsigned
-          path: ${{ runner.temp }}/VisionClaw-unsigned.ipa
+          name: Jarvis-Private-unsigned
+          path: ${{ runner.temp }}/Jarvis-Private-unsigned.ipa
           retention-days: 7
