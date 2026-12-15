@@ -103,8 +103,84 @@ def credentials():
     os.environ.setdefault("GEMINI_MODEL", "gemini-3.1-flash-live-preview")
 
 
-async def serve():
+FIELDS = ("LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "GOOGLE_API_KEY")
+
+
+def protect(data, decrypt=False):
+    """Windows DPAPI, current user only. Never fall back to plaintext."""
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    class Blob(c.Structure):
+        _fields_ = [("size", w.DWORD), ("data", c.c_void_p)]
+
+    dll = c.WinDLL("crypt32", use_last_error=True)
+    fn = dll.CryptUnprotectData if decrypt else dll.CryptProtectData
+    fn.argtypes = [c.POINTER(Blob), c.c_void_p, c.c_void_p, c.c_void_p,
+                   c.c_void_p, w.DWORD, c.POINTER(Blob)]
+    fn.restype = w.BOOL
+    free = c.WinDLL("kernel32").LocalFree
+    free.argtypes = [c.c_void_p]
+    free.restype = c.c_void_p
+    buf = c.create_string_buffer(data)
+    original = Blob(len(data), c.addressof(buf))
+    output = Blob()
+    if not fn(c.byref(original), None, None, None, None, 1, c.byref(output)):
+        raise c.WinError(c.get_last_error())
+    try:
+        return c.string_at(output.data, output.size)
+    finally:
+        free(output.data)
+
+
+def save_config(path, code):
+    import tempfile
+    values = {key: os.environ[key] for key in FIELDS}
+    values["code"] = code
+    encrypted = protect(json.dumps(values).encode())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        f.write(encrypted)
+    try:
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def load_config(path):
+    values = json.loads(protect(path.read_bytes(), decrypt=True))
+    if not re.fullmatch("[0-9a-f]{32}", values["code"]):
+        raise ValueError("Invalid access code")
+    os.environ.update({k: values[k] for k in FIELDS})
+    return values["code"]
+
+
+def configure(path, action):
+    os.environ.setdefault("GEMINI_MODEL", "gemini-3.1-flash-live-preview")
+    if path.exists() and action != "cambiar":
+        try:
+            code = load_config(path)
+        except (OSError, KeyError, ValueError):
+            raise SystemExit("No se pudo leer la configuración. Usa CambiarClaves.cmd.")
+        if action == "mostrar":
+            print("Código privado para VisionClaw (no compartir):", code)
+            raise SystemExit(0)
+        print("Datos recuperados de Windows.")
+        return code
+    if action == "mostrar":
+        raise SystemExit("Abre Iniciar.cmd y guarda la configuración primero.")
+    credentials()
     code = secrets.token_hex(16)
+    if action == "cambiar" or input("¿Guardar cifrado en tu usuario de Windows? [S/N] ").strip().lower() == "s":
+        save_config(path, code)
+        print("Guardado. Abre VerCodigo.cmd para consultar el código privado.")
+    else:
+        print("Código temporal de VisionClaw (privado):", code)
+    return code
+
+
+async def serve(code):
     runner = web.AppRunner(make_app(code, issue_ticket), access_log=None)
     await runner.setup()
     await web.TCPSite(runner, HOST, PORT).start()
@@ -112,7 +188,6 @@ async def serve():
     try:
         worker = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "worker"])
         print("Gateway local http://127.0.0.1:8788. El iPhone requiere una ruta HTTPS privada.")
-        print("Código temporal de VisionClaw (privado):", code, flush=True)
         print("Espera el registro del agente en LiveKit. Ctrl+C para detener.")
         while worker.poll() is None:
             await asyncio.sleep(1)
@@ -130,8 +205,9 @@ if __name__ == "__main__":
         sys.argv[1:] = ["start"]
         cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint, host=HOST, num_idle_processes=1))
     else:
-        credentials()
+        path = Path(os.environ["LOCALAPPDATA"]) / "VisionClawJarvis" / "config.dpapi"
+        code = configure(path, sys.argv[1] if len(sys.argv) > 1 else "")
         try:
-            asyncio.run(serve())
+            asyncio.run(serve(code))
         except KeyboardInterrupt:
             pass
