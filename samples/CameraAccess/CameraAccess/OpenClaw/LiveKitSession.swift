@@ -227,7 +227,16 @@ final class LiveKitSession: NSObject, ObservableObject {
 
   /// Local, unpublished camera so the screen shows the world before and
   /// between calls. Handed off to the room on connect (one owner at a time).
+  var economyMode = false
+  @Published private(set) var lookRequest = 0
+  var localSpeaking: Bool { room.localParticipant.isSpeaking }
+  var audioRoute: String {
+    let route = AVAudioSession.sharedInstance().currentRoute
+    return "Micrófono · " + (route.inputs.first?.portName ?? "—") + "\nSalida · " + (route.outputs.first?.portName ?? "—")
+  }
+
   func startPreview() async {
+    guard !economyMode else { return }
     guard state == .disconnected || isFailed, previewTrack == nil else { return }
     let track: LocalVideoTrack
     if SettingsManager.shared.captureSource == .glasses {
@@ -328,7 +337,7 @@ final class LiveKitSession: NSObject, ObservableObject {
     state = .connecting
     await stopPreview()
 
-    usingGlassesSource = SettingsManager.shared.captureSource == .glasses
+    usingGlassesSource = economyMode || SettingsManager.shared.captureSource == .glasses
     // Glasses mode declines the speaker so iOS routes to their HFP. Phone mode has
     // no such route, and declining leaves call audio on the receiver -- the earpiece,
     // inaudible unless the phone is held to the ear. The speaker preset only adds
@@ -338,7 +347,7 @@ final class LiveKitSession: NSObject, ObservableObject {
     do {
       let ticket = try await fetchTicket()
       guard generation == startGeneration,
-            usingGlassesSource == (SettingsManager.shared.captureSource == .glasses) else {
+            usingGlassesSource == (economyMode || SettingsManager.shared.captureSource == .glasses) else {
         state = .disconnected
         await startPreview()
         return
@@ -415,6 +424,10 @@ final class LiveKitSession: NSObject, ObservableObject {
         attachGrabber(to: localVideoTrack)
       } catch {
         NSLog("[LiveKit] camera unavailable, voice-only: %@", error.localizedDescription)
+      }
+      guard generation == startGeneration else {
+        await room.disconnect()
+        return
       }
       registerCaptionHandler()
       // Private voice mode does not accept remote web cards.
@@ -566,6 +579,7 @@ final class LiveKitSession: NSObject, ObservableObject {
           text += chunk
           await self?.showCaption(text, isAgent: isAgent)
         }
+        await self?.checkLookRequest(text, sender: identity.stringValue)
       }
     }
   }
@@ -621,6 +635,13 @@ final class LiveKitSession: NSObject, ObservableObject {
       imageURL: dict["image_url"] as? String,
       url: dict["url"] as? String,
       fallbackText: (dict["fallback_text"] as? String) ?? "")
+  }
+
+  private func checkLookRequest(_ text: String, sender: String) {
+    guard economyMode, state == .connected, sender == room.localParticipant.identity?.stringValue else { return }
+    let phrase = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es"))
+      .lowercased().split(whereSeparator: { !$0.isLetter }).joined(separator: " ")
+    if phrase == "jarvis mira esto" { lookRequest &+= 1 }
   }
 
   private func showCaption(_ text: String, isAgent: Bool) {

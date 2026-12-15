@@ -58,6 +58,7 @@ struct VisionRootView: View {
   /// `-openSettings` presents Settings at launch, so screens can be captured
   /// on a simulator with no GUI to tap through.
   @State private var showSettings = ProcessInfo.processInfo.arguments.contains("-openSettings")
+  @State private var economy = false
   @State private var started = false
   @AppStorage(CaptureSource.defaultsKey) private var source = CaptureSource.iPhoneCamera.rawValue
   @State private var needsAccessCode = !GeminiConfig.isAgentConfigured
@@ -66,11 +67,22 @@ struct VisionRootView: View {
     Group {
       if needsAccessCode {
         AccessCodeView(onUnlocked: { needsAccessCode = false })
+      } else if economy {
+        EconomyCallView(wearables: wearables) { economy = false }
       } else if !started {
+        ScrollView {
         VStack(spacing: 22) {
           Text("JARVIS").font(.largeTitle.bold())
-          Text("Elige la cámara para iniciar. La sesión enviará audio y video a LiveKit y Google Gemini. Finaliza la llamada antes de guardar el teléfono.")
+          Text("LiveKit y Google Gemini recibirán el audio de la llamada y las imágenes cuando actives una cámara.")
             .multilineTextAlignment(.center)
+          Button("Solo voz · ahorro") {
+            source = CaptureSource.glasses.rawValue
+            economy = true
+          }.buttonStyle(.borderedProminent)
+          Text("Cámara apagada. Puedes activar la visión por 15 segundos durante la llamada. Cierre tras 60 segundos de inactividad.")
+            .font(.footnote).multilineTextAlignment(.center)
+          Divider()
+          Text("Video continuo").font(.headline)
           Button("Iniciar con Oakley Meta") {
             source = CaptureSource.glasses.rawValue
             started = true
@@ -87,6 +99,7 @@ struct VisionRootView: View {
             needsAccessCode = true
           }
         }.padding()
+        }
       } else if let wearables {
         GlassesCapableRootView(wearables: wearables)
       } else {

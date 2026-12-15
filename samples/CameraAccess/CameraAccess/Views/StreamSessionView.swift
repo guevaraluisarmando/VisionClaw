@@ -181,3 +181,124 @@ struct StreamSessionView: View {
     }
   }
 }
+
+@MainActor
+struct EconomyCallView: View {
+  @StateObject private var call = LiveKitSession()
+  @StateObject private var camera: StreamSessionViewModel
+  @State private var armed = false
+  @State private var closing = false
+  @State private var deadline: Date?
+  @State private var idleEnd = Date().addingTimeInterval(60)
+  @State private var now = Date()
+  @State private var route = ""
+  @State private var cameraTask: Task<Void, Never>?
+  @Environment(\.scenePhase) private var phase
+  let supported: Bool
+  let finish: () -> Void
+
+  init(wearables: WearablesInterface?, finish: @escaping () -> Void) {
+    _camera = StateObject(wrappedValue: StreamSessionViewModel(wearables: wearables))
+    supported = wearables != nil
+    self.finish = finish
+  }
+
+  private var status: String {
+    switch call.state {
+    case .failed(let error): return error
+    case .disconnected: return "Sin conexión"
+    case .connecting: return "Conectando…"
+    case .connected:
+      switch call.agentStatus {
+      case .listening: return "Escuchando"
+      case .speaking: return "JARVIS está hablando"
+      case .thinking: return "Pensando…"
+      case .left: return "El agente se desconectó"
+      default: return "Esperando al agente…"
+      }
+    }
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 18) {
+        Text("JARVIS").font(.title.bold())
+        Text(status).font(.headline)
+        Text(route).font(.footnote)
+        Button("Finalizar y volver", role: .destructive) { Task { await end() } }
+          .buttonStyle(.bordered).disabled(closing)
+        if call.state == .connected {
+          Text("Cierre por inactividad en \(max(0, Int(ceil(idleEnd.timeIntervalSince(now))))) s")
+            .font(.caption).foregroundStyle(.secondary)
+          if let deadline {
+            if let frame = camera.currentVideoFrame {
+              Image(uiImage: frame).resizable().scaledToFit().frame(maxHeight: 220)
+            }
+            Text("Visión solicitada · \(max(0, Int(ceil(deadline.timeIntervalSince(now))))) s")
+            Button("Detener cámara", role: .destructive) { Task { await stopCamera() } }
+          } else {
+            Label("Solo voz", systemImage: "video.slash")
+            if supported {
+              Button("Mirar con Oakley · 15 s") { look() }.buttonStyle(.borderedProminent)
+              Toggle("Permitir «Jarvis, mira esto»", isOn: $armed)
+              Text("Con la app visible, la frase transcrita puede activar la cámara de los lentes. Otra persona también podría decirla. Primero vincula tus Oakley con la app.")
+                .font(.footnote).foregroundStyle(.secondary)
+            }
+          }
+          if camera.glassesIssue != nil {
+            Text("Comprueba la conexión de los lentes y el permiso de cámara en Meta AI.")
+          }
+          if let caption = call.caption { Text(caption.text).italic() }
+        }
+      }.padding()
+    }
+    .task {
+      call.economyMode = true
+      await call.start()
+      idleEnd = Date().addingTimeInterval(60)
+      while !Task.isCancelled && !closing && call.state == .connected {
+        now = Date()
+        route = call.audioRoute
+        if call.localSpeaking || call.agentStatus == .speaking {
+          idleEnd = now.addingTimeInterval(60)
+        }
+        if let deadline, now >= deadline { await stopCamera() }
+        if now >= idleEnd { await end(); return }
+        try? await Task.sleep(nanoseconds: 250_000_000)
+      }
+    }
+    .onChange(of: call.lookRequest) { _ in if armed { look() } }
+    .onChange(of: call.state) { state in
+      if state != .connected && deadline != nil { Task { await stopCamera() } }
+    }
+    .onChange(of: phase) { value in
+      if value == .background && deadline != nil { Task { await stopCamera() } }
+    }
+    .onReceive(CallCommands.shared.endRequests) { _ in Task { await end() } }
+    .onDisappear { Task { await end() } }
+  }
+
+  private func look() {
+    guard phase == .active, deadline == nil, !closing, call.state == .connected else { return }
+    idleEnd = Date().addingTimeInterval(60)
+    deadline = Date().addingTimeInterval(15)
+    camera.onDecodedFrame = { [weak call] buffer in call?.pushGlassesFrame(buffer) }
+    cameraTask = Task { await camera.handleStartStreaming() }
+  }
+
+  private func stopCamera() async {
+    cameraTask?.cancel()
+    cameraTask = nil
+    camera.onDecodedFrame = nil
+    await camera.stopSession()
+    deadline = nil
+  }
+
+  private func end() async {
+    guard !closing else { return }
+    closing = true
+    await stopCamera()
+    await call.stop()
+    finish()
+  }
+}

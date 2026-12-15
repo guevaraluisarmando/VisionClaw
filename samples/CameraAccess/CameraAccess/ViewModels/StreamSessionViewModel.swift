@@ -258,6 +258,7 @@ class StreamSessionViewModel: ObservableObject {
       // can fail silently and the call comes out of the phone instead.
       Task { @MainActor [weak self] in
         await self?.prepareGlassesAudioRoute()
+        guard self?.wantsStream == true, !Task.isCancelled else { return }
         newCamera.stream.start()
       }
     } catch {
@@ -436,11 +437,13 @@ class StreamSessionViewModel: ObservableObject {
     let permission = Permission.camera
     do {
       let status = try await wearables.checkPermissionStatus(permission)
+      guard userWantsCall, !Task.isCancelled else { return }
       if status == .granted {
         await startSession()
         return
       }
       let requestStatus = try await wearables.requestPermission(permission)
+      guard userWantsCall, !Task.isCancelled else { return }
       if requestStatus == .granted {
         await startSession()
         return
