@@ -15,6 +15,7 @@
 // glasses returns when their frames publish into the room as a track).
 //
 
+import LiveKit
 import MWDATCore
 import SwiftUI
 import UIKit
@@ -231,8 +232,8 @@ struct EconomyCallView: View {
           Text("Cierre por inactividad en \(max(0, Int(ceil(idleEnd.timeIntervalSince(now))))) s")
             .font(.caption).foregroundStyle(.secondary)
           if let deadline {
-            if let frame = camera.currentVideoFrame {
-              Image(uiImage: frame).resizable().scaledToFit().frame(maxHeight: 220)
+            if let track = call.localVideoTrack, camera.streamingStatus == .streaming {
+              SwiftUIVideoView(track, layoutMode: .fill).frame(height: 220).clipped()
             }
             Text("Visión solicitada · \(max(0, Int(ceil(deadline.timeIntervalSince(now))))) s")
             Button("Detener cámara", role: .destructive) { Task { await stopCamera() } }
@@ -254,6 +255,7 @@ struct EconomyCallView: View {
     }
     .task {
       call.economyMode = true
+      guard !closing, !Task.isCancelled else { return }
       await call.start()
       idleEnd = Date().addingTimeInterval(60)
       while !Task.isCancelled && !closing && call.state == .connected {
@@ -279,7 +281,7 @@ struct EconomyCallView: View {
   }
 
   private func look() {
-    guard phase == .active, deadline == nil, !closing, call.state == .connected else { return }
+    guard supported, phase == .active, deadline == nil, !closing, call.state == .connected else { return }
     idleEnd = Date().addingTimeInterval(60)
     deadline = Date().addingTimeInterval(15)
     camera.onDecodedFrame = { [weak call] buffer in call?.pushGlassesFrame(buffer) }

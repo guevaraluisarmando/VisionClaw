@@ -59,6 +59,9 @@ struct VisionRootView: View {
   /// on a simulator with no GUI to tap through.
   @State private var showSettings = ProcessInfo.processInfo.arguments.contains("-openSettings")
   @State private var economy = false
+  @State private var paired = false
+  @State private var linking = false
+  @State private var linkError = false
   @State private var started = false
   @AppStorage(CaptureSource.defaultsKey) private var source = CaptureSource.iPhoneCamera.rawValue
   @State private var needsAccessCode = !GeminiConfig.isAgentConfigured
@@ -68,18 +71,34 @@ struct VisionRootView: View {
       if needsAccessCode {
         AccessCodeView(onUnlocked: { needsAccessCode = false })
       } else if economy {
-        EconomyCallView(wearables: wearables) { economy = false }
+        EconomyCallView(wearables: paired ? wearables : nil) { economy = false }
       } else if !started {
         ScrollView {
         VStack(spacing: 22) {
           Text("JARVIS").font(.largeTitle.bold())
           Text("LiveKit y Google Gemini recibirán el audio de la llamada y las imágenes cuando actives una cámara.")
             .multilineTextAlignment(.center)
+          if let wearables {
+            if paired {
+              Label("App vinculada a Meta", systemImage: "checkmark.circle")
+            } else {
+              Button(linking ? "Vinculando…" : "Vincular Oakley en Meta AI") {
+                linking = true
+                linkError = false
+                Task {
+                  do { try await wearables.startRegistration() }
+                  catch { linkError = true }
+                  linking = false
+                }
+              }.disabled(linking)
+              if linkError { Text("No se completó la vinculación. Revisa Meta AI.").font(.footnote) }
+            }
+          }
           Button("Solo voz · ahorro") {
             source = CaptureSource.glasses.rawValue
             economy = true
           }.buttonStyle(.borderedProminent)
-          Text("Cámara apagada. Puedes activar la visión por 15 segundos durante la llamada. Cierre tras 60 segundos de inactividad.")
+          Text("Cámara apagada. Vincula los lentes antes de llamar si quieres usar la visión por 15 segundos. Cierre tras 60 segundos de inactividad.")
             .font(.footnote).multilineTextAlignment(.center)
           Divider()
           Text("Video continuo").font(.headline)
@@ -104,6 +123,14 @@ struct VisionRootView: View {
         GlassesCapableRootView(wearables: wearables)
       } else {
         StreamSessionView(wearables: nil, wearablesVM: nil)
+      }
+    }
+    .task {
+      guard let wearables else { return }
+      paired = wearables.registrationState == .registered
+      for await value in wearables.registrationStateStream() {
+        if Task.isCancelled { break }
+        paired = value == .registered
       }
     }
     // Meta AI redirects back here to complete glasses registration. Handle the
