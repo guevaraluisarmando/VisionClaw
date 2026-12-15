@@ -1,11 +1,14 @@
 name: Build iOS IPA (unsigned)
 on:
+  push:
+    branches: [jarvis-windows]
+    paths: ['.github/workflows/build-ios.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
