@@ -1,0 +1,4 @@
+livekit-agents[images]>=1.8.2,<2
+livekit-plugins-google>=1.8.2,<2
+livekit-api>=1,<2
+aiohttp>=3.10,<4
