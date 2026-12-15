@@ -58,12 +58,35 @@ struct VisionRootView: View {
   /// `-openSettings` presents Settings at launch, so screens can be captured
   /// on a simulator with no GUI to tap through.
   @State private var showSettings = ProcessInfo.processInfo.arguments.contains("-openSettings")
+  @State private var started = false
+  @AppStorage(CaptureSource.defaultsKey) private var source = CaptureSource.iPhoneCamera.rawValue
   @State private var needsAccessCode = !GeminiConfig.isAgentConfigured
 
   var body: some View {
     Group {
       if needsAccessCode {
         AccessCodeView(onUnlocked: { needsAccessCode = false })
+      } else if !started {
+        VStack(spacing: 22) {
+          Text("JARVIS").font(.largeTitle.bold())
+          Text("Elige la cámara para iniciar. La sesión enviará audio y video a LiveKit y Google Gemini. Finaliza la llamada antes de guardar el teléfono.")
+            .multilineTextAlignment(.center)
+          Button("Iniciar con Oakley Meta") {
+            source = CaptureSource.glasses.rawValue
+            started = true
+          }
+          .buttonStyle(.borderedProminent)
+          .disabled(wearables == nil)
+          Button("Iniciar con iPhone") {
+            source = CaptureSource.iPhoneCamera.rawValue
+            started = true
+          }
+          .buttonStyle(.bordered)
+          Button("Olvidar acceso", role: .destructive) {
+            PrivateGateway.clear()
+            needsAccessCode = true
+          }
+        }.padding()
       } else if let wearables {
         GlassesCapableRootView(wearables: wearables)
       } else {
@@ -173,9 +196,6 @@ private struct GlassesCapableRootView: View {
 
   var body: some View {
     StreamSessionView(wearables: wearables, wearablesVM: viewModel)
-      // Study engagement nudges: request notification permission once and
-      // schedule the periodic "look around and ask" reminders.
-      .task { NudgeScheduler.requestAuthorizationAndSchedule() }
       // Show error alerts for view model failures
       .alert("Error", isPresented: $viewModel.showError) {
         Button("OK") { viewModel.dismissError() }
