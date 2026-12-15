@@ -13,6 +13,13 @@ import sys
 
 from aiohttp import web
 
+# Each Python process must register LiveKit plugins on its main thread,
+# before the Windows worker dispatches jobs to background threads.
+try:
+    from livekit.plugins import google
+except ImportError as exc:
+    raise SystemExit(f"No se pudo cargar Gemini ({exc.name}). Revisa requirements.txt y ejecuta Iniciar.cmd.")
+
 HOST = "127.0.0.1"
 PORT = 8788
 
@@ -69,7 +76,6 @@ def issue_ticket(room, metadata):
 
 async def entrypoint(ctx):
     from livekit.agents import Agent, AgentSession, RoomInputOptions
-    from livekit.plugins import google
     if not ctx.job.room.name.startswith("vc-jarvis-"):
         return
     await ctx.connect()
@@ -206,11 +212,6 @@ if __name__ == "__main__":
         sys.argv[1:] = ["start"]
         cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint, host=HOST, num_idle_processes=1))
     else:
-        # Check the Google plugin before registering a worker or prompting for secrets.
-        try:
-            from livekit.plugins import google
-        except ImportError as exc:
-            raise SystemExit(f"No se pudo cargar Gemini ({exc.name}). Revisa requirements.txt y ejecuta Iniciar.cmd.")
         path = Path(os.environ["LOCALAPPDATA"]) / "VisionClawJarvis" / "config.dpapi"
         code = configure(path, sys.argv[1] if len(sys.argv) > 1 else "")
         try:
