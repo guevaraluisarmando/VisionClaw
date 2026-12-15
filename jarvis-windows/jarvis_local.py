@@ -82,14 +82,46 @@ async def entrypoint(ctx):
         print(f"[JARVIS {ctx.job.room.name[-6:]}] {message}", flush=True)
 
     report("Solicitud recibida")
+    probes = set()
+
+    async def check_signal(track):
+        from livekit import rtc
+        stream = rtc.AudioStream(track, sample_rate=16000, num_channels=1)
+        frames = 0
+        audible = 0
+        try:
+            async with asyncio.timeout(20):
+                async for event in stream:
+                    frames += 1
+                    if max(map(abs, event.frame.data), default=0) > 500:
+                        audible += 1
+                    if audible >= 5:
+                        report("Se detectó señal de audio del iPhone")
+                        return
+        except TimeoutError:
+            pass
+        except Exception as exc:
+            report("Prueba de audio: " + type(exc).__name__)
+            return
+        finally:
+            await stream.aclose()
+        report("Audio muy bajo o silencio" if frames else "Sin muestras de audio")
+
     @ctx.room.on("disconnected")
     def disconnected(*args):
+        for task in list(probes):
+            task.cancel()
         report("Sala desconectada")
 
     @ctx.room.on("track_subscribed")
     def subscribed(track, publication, participant):
         if participant.identity == "jarvis":
             report(f"Pista recibida: {type(track).__name__}")
+            from livekit import rtc
+            if isinstance(track, rtc.RemoteAudioTrack):
+                task = asyncio.create_task(check_signal(track))
+                probes.add(task)
+                task.add_done_callback(probes.discard)
 
     await ctx.connect()
     report("Agente conectado, esperando al iPhone")
@@ -100,9 +132,9 @@ async def entrypoint(ctx):
             raise
         report("Sala cerrada antes de detectar al iPhone")
         return
-    report("iPhone conectado, iniciando Gemini")
+    report("iPhone conectado, iniciando Gemini Live v1beta")
     session = AgentSession(llm=google.realtime.RealtimeModel(
-        model=os.environ["GEMINI_MODEL"], voice="Puck"))
+        model=os.environ["GEMINI_MODEL"], voice="Puck", api_version="v1beta"))
     @session.on("agent_state_changed")
     def agent_state(event):
         report(f"Agente: {event.new_state}")
