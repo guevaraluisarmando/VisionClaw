@@ -1,0 +1,30 @@
+name: Build iOS IPA (unsigned)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare configuration
+        working-directory: samples/CameraAccess
+        run: cp CameraAccess/Secrets.swift.example CameraAccess/Secrets.swift
+      - name: Build for physical iPhone
+        working-directory: samples/CameraAccess
+        run: |
+          xcodebuild -version
+          xcodebuild -project CameraAccess.xcodeproj -scheme CameraAccess -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/visionclaw-build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" build
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/visionclaw-build/Build/Products/Release-iphoneos/CameraAccess.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qry "$RUNNER_TEMP/VisionClaw-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VisionClaw-unsigned
+          path: ${{ runner.temp }}/VisionClaw-unsigned.ipa
+          retention-days: 7
