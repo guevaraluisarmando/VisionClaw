@@ -1,0 +1,8 @@
+# JARVIS Enlaces para Ubuntu Server 24.04 LTS x86-64
+
+1. Haz copia de seguridad antes de cambiar de sistema. El instalador se ejecuta dentro de Ubuntu y no formatea discos. Instala Tailscale y conéctalo a la misma red privada que el iPhone. Detén el servidor de Windows antes de activar el nuevo para evitar que dos agentes compitan por llamadas.
+2. Extrae el ZIP y abre la terminal en esta carpeta. Revisa instalar.sh y ejecuta bash instalar.sh como usuario normal con sudo. Se instalarán Python y el servicio de arranque automático. Introduce las claves originales de LiveKit y Gemini y opcionalmente la API de OpenAI, de pago. Guarda el código privado del iPhone. Las credenciales se cifran con la clave del sistema, protege el acceso root y el disco. No copies archivos DPAPI de Windows.
+3. Comprueba sudo journalctl -u jarvis -n 30 y curl http://127.0.0.1:8788/health. Busca registered worker y ok. Para detener el servicio usa sudo systemctl stop jarvis.
+4. Revisa tailscale serve status. Si no hay otro sitio en la raíz ejecuta sudo tailscale serve --bg http://127.0.0.1:8788 y autoriza si lo pide. Mantén el acceso privado sin Funnel. Comprueba en Safari la dirección HTTPS seguida de /health.
+5. Conserva los datos del servidor anterior para poder volver. En JARVIS pulsa Olvidar acceso y usa la nueva dirección sin /health y el código nuevo. Prueba voz y después Enlaces. El límite local es de 10 intentos cada 24 horas. No es un tope monetario. Gemini puede enviar consultas de texto a OpenAI si activas la búsqueda por voz. Evita datos sensibles.
+6. Para cambiar claves ejecuta python3 configurar.py y sudo systemctl restart jarvis. Se genera un nuevo código.

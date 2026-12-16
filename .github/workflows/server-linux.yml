@@ -1,0 +1,39 @@
+name: JARVIS Ubuntu Enlaces
+on:
+  push:
+    branches: [jarvis-enlaces]
+    paths: ['jarvis-linux/**', '.github/workflows/server-linux.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: jarvis-linux
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify service, imports and private gateway
+        run: |
+          bash -n instalar.sh
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -c "import jarvis_local; from livekit.agents import function_tool"
+          .venv/bin/python test_linux.py
+          sudo mkdir -p /opt/jarvis/venv/bin
+          sudo ln -s /usr/bin/python3 /opt/jarvis/venv/bin/python
+          sudo systemd-analyze verify "$PWD/jarvis.service"
+          printf 'demo' | sudo systemd-creds encrypt --name=jarvis --with-key=host - /tmp/jarvis.cred
+          sudo systemd-creds decrypt --name=jarvis /tmp/jarvis.cred - | grep -q demo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Enlaces-Ubuntu
+          path: |
+            jarvis-linux/*.py
+            jarvis-linux/*.sh
+            jarvis-linux/jarvis.service
+            jarvis-linux/requirements.txt
+            jarvis-linux/README.md
+          retention-days: 30
