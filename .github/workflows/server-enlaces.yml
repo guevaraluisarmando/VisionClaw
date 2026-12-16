@@ -1,0 +1,33 @@
+name: JARVIS Windows Enlaces
+on:
+  push:
+    branches: [jarvis-enlaces]
+    paths: ['jarvis-windows/**', '.github/workflows/server-enlaces.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: jarvis-windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Verify imports, encryption and gateway
+        run: python test_enlaces.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Enlaces-Windows
+          path: |
+            jarvis-windows/*.cmd
+            jarvis-windows/jarvis_local.py
+            jarvis-windows/jarvis_search.py
+            jarvis-windows/requirements.txt
+            jarvis-windows/README.md
+          retention-days: 30
