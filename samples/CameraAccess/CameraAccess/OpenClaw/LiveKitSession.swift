@@ -430,7 +430,7 @@ final class LiveKitSession: NSObject, ObservableObject {
         return
       }
       registerCaptionHandler()
-      // Private voice mode does not accept remote web cards.
+      registerSearchInbox()
       state = .connected
       resetZoom()
       refreshAgentStatus()
@@ -584,6 +584,27 @@ final class LiveKitSession: NSObject, ObservableObject {
     }
   }
 
+  private func registerSearchInbox() {
+    Task { [weak self] in
+      guard let room = self?.room else { return }
+      try? await room.registerTextStreamHandler(for: "jarvis.sources.v1") { [weak self] reader, identity in
+        var json = ""
+        for try await chunk in reader {
+          guard json.utf8.count + chunk.utf8.count <= 32000 else { return }
+          json += chunk
+        }
+        await self?.receiveSources(json, sender: identity.stringValue)
+      }
+    }
+  }
+
+  private func receiveSources(_ json: String, sender: String) {
+    guard state == .connected, room.remoteParticipants.values.contains(where: {
+      $0.isAgent && $0.identity?.stringValue == sender
+    }) else { return }
+    _ = SearchInbox.shared.accept(Data(json.utf8))
+  }
+
   private func registerCardHandler() {
     Task { [weak self] in
       guard let room = self?.room else { return }
@@ -688,6 +709,7 @@ final class LiveKitSession: NSObject, ObservableObject {
       "source": SettingsManager.shared.captureSource == .glasses ? "glasses" : "phone",
     ]
     // Only the opt-in travels; the default profile is the key's absence.
+    if UserDefaults.standard.bool(forKey: "allowOpenAISearch") { body["web"] = "enabled" }
     if SettingsManager.shared.assistiveMode { body["profile"] = "assistive" }
     request.httpBody = try JSONSerialization.data(withJSONObject: body)
 

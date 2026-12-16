@@ -226,6 +226,7 @@ struct EconomyCallView: View {
         Text("JARVIS").font(.title.bold())
         Text(status).font(.headline)
         Text(route).font(.footnote)
+        InboxButton()
         Button("Finalizar y volver", role: .destructive) { Task { await end() } }
           .buttonStyle(.bordered).disabled(closing)
         if call.state == .connected {

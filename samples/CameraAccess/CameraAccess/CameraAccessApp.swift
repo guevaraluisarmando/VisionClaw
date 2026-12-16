@@ -58,6 +58,7 @@ struct VisionRootView: View {
   /// `-openSettings` presents Settings at launch, so screens can be captured
   /// on a simulator with no GUI to tap through.
   @State private var showSettings = ProcessInfo.processInfo.arguments.contains("-openSettings")
+  @AppStorage("allowOpenAISearch") private var allowSearch = false
   @State private var economy = false
   @State private var paired = false
   @State private var linking = false
@@ -78,6 +79,10 @@ struct VisionRootView: View {
           Text("JARVIS").font(.largeTitle.bold())
           Text("LiveKit y Google Gemini recibirán el audio de la llamada y las imágenes cuando actives una cámara.")
             .multilineTextAlignment(.center)
+          InboxButton()
+          Toggle("Búsquedas por voz con OpenAI", isOn: $allowSearch)
+          Text("Al pedir una búsqueda, Gemini enviará una consulta de texto a la API de OpenAI. Puede generar cargos. Las fuentes se guardan en este iPhone.")
+            .font(.footnote).foregroundStyle(.secondary)
           if let wearables {
             if paired {
               Label("App vinculada a Meta", systemImage: "checkmark.circle")
@@ -253,5 +258,159 @@ private struct GlassesCapableRootView: View {
 
     // The Meta AI callback is handled at the app root (see .onOpenURL there) so
     // it works even while the access-code gate is showing.
+  }
+}
+
+
+struct SearchSource: Codable, Hashable {
+  let title: String
+  let url: String
+  var safeLink: URL? {
+    guard url.utf8.count <= 2048, let link = URL(string: url),
+          link.scheme?.lowercased() == "https", link.user == nil, link.password == nil,
+          let host = link.host, host.contains("."), !host.hasSuffix(".local"),
+          link.port == nil || link.port == 443 else { return nil }
+    return link
+  }
+}
+
+struct SearchResult: Codable, Identifiable {
+  let id: UUID
+  let query: String
+  let summary: String
+  let sources: [SearchSource]
+  var favorite: Bool?
+}
+
+@MainActor
+final class SearchInbox: ObservableObject {
+  static let shared = SearchInbox()
+  @Published var items: [SearchResult] = []
+  @Published var unread = 0
+  @Published var warning = ""
+  private let path = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    .appendingPathComponent("JarvisInbox", isDirectory: true).appendingPathComponent("sources.json")
+
+  private init() {
+    if FileManager.default.fileExists(atPath: path.path) {
+      do { items = try JSONDecoder().decode([SearchResult].self, from: Data(contentsOf: path)) }
+      catch { warning = "No se pudo leer el historial del teléfono." }
+    }
+  }
+
+  func accept(_ data: Data) -> Bool {
+    guard data.count <= 32000, let result = try? JSONDecoder().decode(SearchResult.self, from: data),
+          !result.sources.isEmpty, result.sources.count <= 8,
+          result.sources.allSatisfy({ $0.safeLink != nil }),
+          !items.contains(where: { $0.id == result.id }) else { return false }
+    items.insert(result, at: 0)
+    if items.count > 100, let i = items.lastIndex(where: { $0.favorite != true && $0.id != result.id }) {
+      items.remove(at: i)
+    }
+    unread += 1
+    save()
+    return true
+  }
+
+  func save() {
+    do {
+      var folder = path.deletingLastPathComponent()
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try folder.setResourceValues(values)
+      try JSONEncoder().encode(items).write(to: path, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      warning = ""
+    } catch { warning = "No se pudo guardar el historial en el iPhone." }
+  }
+}
+
+struct InboxButton: View {
+  @ObservedObject private var inbox = SearchInbox.shared
+  @State private var open = false
+  var body: some View {
+    Button { open = true } label: {
+      Label(inbox.unread == 0 ? "Enlaces" : "Enlaces (\(inbox.unread))", systemImage: "tray.full")
+    }.sheet(isPresented: $open) { SearchInboxView() }
+  }
+}
+
+private struct SearchInboxView: View {
+  @Environment(\.dismiss) private var dismiss
+  @ObservedObject private var inbox = SearchInbox.shared
+  @State private var query = ""
+  @State private var message = ""
+  @State private var busy = false
+  @State private var favorites = false
+  var body: some View {
+    NavigationStack {
+      List {
+        Section {
+          TextField("¿Qué quieres buscar?", text: $query)
+          Button(busy ? "Buscando…" : "Buscar con OpenAI") { Task { await search() } }
+            .disabled(busy || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || query.count > 400)
+          Text("Solo se envía el texto al servidor y a OpenAI. La API se factura aparte.")
+            .font(.caption).foregroundStyle(.secondary)
+          if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
+          if !inbox.warning.isEmpty { Text(inbox.warning).foregroundStyle(.red) }
+        }
+        Toggle("Solo favoritos", isOn: $favorites)
+        if inbox.items.isEmpty { Text("Tus búsquedas con fuentes aparecerán aquí.") }
+        ForEach(inbox.items.filter { !favorites || $0.favorite == true }) { item in
+          Section {
+            Text(verbatim: item.query).font(.headline)
+            Text(verbatim: item.summary).textSelection(.enabled)
+            ForEach(item.sources, id: \.url) { source in
+              if let link = source.safeLink {
+                Link(destination: link) {
+                  VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: source.title)
+                    Text(verbatim: link.host ?? "").font(.caption).foregroundStyle(.secondary)
+                  }
+                }.buttonStyle(.borderless)
+              }
+            }
+            HStack {
+              Button(item.favorite == true ? "Quitar de favoritos" : "Guardar favorito") {
+                if let i = inbox.items.firstIndex(where: { $0.id == item.id }) {
+                  inbox.items[i].favorite = item.favorite != true
+                  inbox.save()
+                }
+              }
+              Spacer()
+              Button("Eliminar", role: .destructive) {
+                inbox.items.removeAll { $0.id == item.id }
+                inbox.save()
+              }
+            }.buttonStyle(.borderless)
+          }
+        }
+      }
+      .navigationTitle("Enlaces de JARVIS")
+      .toolbar { Button("Listo") { dismiss() } }
+      .onAppear { inbox.unread = 0 }
+      .onDisappear { inbox.unread = 0 }
+    }
+  }
+
+  @MainActor private func search() async {
+    guard !busy, let url = URL(string: "\(GeminiConfig.agentBaseURL)/search") else { return }
+    busy = true
+    defer { busy = false }
+    message = ""
+    favorites = false
+    do {
+      var request = URLRequest(url: url, timeoutInterval: 70)
+      request.httpMethod = "POST"
+      request.setValue("Bearer \(GeminiConfig.agentToken)", forHTTPHeaderField: "Authorization")
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      request.httpBody = try JSONEncoder().encode(["query": query])
+      let (data, response) = try await PrivateGateway.session.data(for: request)
+      guard (response as? HTTPURLResponse)?.statusCode == 200, inbox.accept(data) else {
+        message = (try? JSONDecoder().decode([String: String].self, from: data))?["error"] ?? "Comprueba el acceso y actualiza el servidor de Windows."
+        return
+      }
+      query = ""
+    } catch { message = "Comprueba la conexión a Tailscale y al servidor." }
   }
 }

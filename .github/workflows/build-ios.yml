@@ -1,7 +1,7 @@
 name: Build iOS IPA (unsigned)
 on:
   push:
-    branches: [jarvis-ahorro]
+    branches: [jarvis-enlaces]
     paths: ['.github/workflows/build-ios.yml', 'samples/CameraAccess/**']
   workflow_dispatch:
 permissions:
@@ -35,9 +35,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/visionclaw-build/Build/Products/Release-iphoneos/CameraAccess.app" "$RUNNER_TEMP/ipa/Payload/"
           cd "$RUNNER_TEMP/ipa"
-          zip -qry "$RUNNER_TEMP/Jarvis-Ahorro-unsigned.ipa" Payload
+          zip -qry "$RUNNER_TEMP/Jarvis-Enlaces-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: Jarvis-Ahorro-unsigned
-          path: ${{ runner.temp }}/Jarvis-Ahorro-unsigned.ipa
+          name: Jarvis-Enlaces-unsigned
+          path: ${{ runner.temp }}/Jarvis-Enlaces-unsigned.ipa
           retention-days: 7

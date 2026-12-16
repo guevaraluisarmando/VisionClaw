@@ -192,6 +192,7 @@ struct LiveKitStreamView: View {
         HStack {
           captureSourceToggle
           Spacer()
+          InboxButton().padding(8).background(.thinMaterial, in: Capsule())
           Button { showSettings = true } label: {
             Image(systemName: "gearshape.fill")
               .font(.system(size: 18))
