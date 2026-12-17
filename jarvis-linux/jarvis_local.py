@@ -46,7 +46,7 @@ def realtime(voice):
     if not key:
         raise RuntimeError("Falta la clave de OpenAI")
     alternative = openai.realtime.RealtimeModel(
-        api_key=key, model="gpt-realtime-mini", voice="marin")
+        api_key=key, model="gpt-realtime-2.1-mini", voice="marin")
     if voice == "openai":
         return alternative
     return llm.RealtimeModelFallbackAdapter([primary, alternative])

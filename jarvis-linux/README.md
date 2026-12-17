@@ -1,6 +1,6 @@
 # JARVIS Dual
 
-Actualiza primero el servidor. Gemini es la opción inicial. OpenAI usa gpt-realtime-mini y se factura por uso aparte de ChatGPT Plus. Auto inicia Gemini y puede transferir el contexto a OpenAI ante errores no recuperables. El límite de búsquedas no cubre voz ni imágenes. No hay tope monetario configurado. Usa el selector antes de llamar o en la llamada para reiniciar con otro motor. Las frases de cambio dependen de la transcripción y se habilitan por separado con la app visible. Evita conversaciones sensibles y desactiva los cambios por voz si hay otras personas cerca.
+Actualiza primero el servidor. Gemini es la opción inicial. OpenAI usa gpt-realtime-2.1-mini y se factura por uso aparte de ChatGPT Plus. Auto inicia Gemini y puede transferir el contexto a OpenAI ante errores no recuperables. El límite de búsquedas no cubre voz ni imágenes. No hay tope monetario configurado. Usa el selector antes de llamar o en la llamada para reiniciar con otro motor. Las frases de cambio dependen de la transcripción y se habilitan por separado con la app visible. Evita conversaciones sensibles y desactiva los cambios por voz si hay otras personas cerca.
 Para actualizar una instalación previa, detén jarvis.service, sustituye los dos archivos Python y requirements.txt de /opt/jarvis con sudo, actualiza las dependencias con sudo /opt/jarvis/venv/bin/python -m pip install -r /opt/jarvis/requirements.txt y vuelve a iniciar el servicio. Mantén las credenciales existentes si ya incluyen la clave.
 
 # JARVIS Enlaces para Ubuntu Server 24.04 LTS x86-64

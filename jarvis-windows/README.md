@@ -1,6 +1,6 @@
 # JARVIS Dual
 
-Actualiza primero el servidor. Gemini es la opción inicial. OpenAI usa gpt-realtime-mini y se factura por uso aparte de ChatGPT Plus. Auto inicia Gemini y puede transferir el contexto a OpenAI ante errores no recuperables. El límite de búsquedas no cubre voz ni imágenes. No hay tope monetario configurado. Usa el selector antes de llamar o en la llamada para reiniciar con otro motor. Las frases de cambio dependen de la transcripción y se habilitan por separado con la app visible. Evita conversaciones sensibles y desactiva los cambios por voz si hay otras personas cerca.
+Actualiza primero el servidor. Gemini es la opción inicial. OpenAI usa gpt-realtime-2.1-mini y se factura por uso aparte de ChatGPT Plus. Auto inicia Gemini y puede transferir el contexto a OpenAI ante errores no recuperables. El límite de búsquedas no cubre voz ni imágenes. No hay tope monetario configurado. Usa el selector antes de llamar o en la llamada para reiniciar con otro motor. Las frases de cambio dependen de la transcripción y se habilitan por separado con la app visible. Evita conversaciones sensibles y desactiva los cambios por voz si hay otras personas cerca.
 ConfigurarOpenAI.cmd guarda la clave para voz y búsquedas. Si ya está guardada puedes usarla.
 
 # JARVIS Enlaces para Windows 11
