@@ -1,6 +1,5 @@
 import sys,asyncio,types,tempfile,unittest.mock as m
 from pathlib import Path
-sys.modules['livekit.plugins']=types.SimpleNamespace(google=None)
 from aiohttp.test_utils import TestClient,TestServer
 import jarvis_local as j, jarvis_search as s
 async def main():
@@ -26,6 +25,19 @@ async def main():
     h={'Authorization':'Bearer test'}
     assert (await c.post('/search',json={},headers=h)).status==400
     assert (await c.post('/search',json={'query':'test'},headers=h)).status==503
+    assert (await c.post('/livekit-token',json={'voice':'invalid'},headers=h)).status==400
+    res=await c.post('/livekit-token',json={'engine':'openai'},headers=h)
+    assert (await res.json())['engine']=='gemini'
+    with m.patch.object(j,'openai_key',return_value=''):
+     for voice in ('openai','auto'):
+      assert (await c.post('/livekit-token',json={'voice':voice},headers=h)).status==422
+    with m.patch.dict('os.environ',{'GOOGLE_API_KEY':'test','GEMINI_MODEL':'gemini-3.1-flash-live-preview'}), m.patch.object(j,'openai_key',return_value='sk-test'):
+     for voice in ('gemini','openai','auto'):
+      res=await c.post('/livekit-token',json={'voice':voice},headers=h)
+      payload=await res.json()
+      assert payload['voice']==payload['engine']==voice
+      model=j.realtime(voice)
+      assert model is not None
     for flag in ['enabled','off']:
      res=await c.post('/livekit-token',json={'web':flag},headers=h)
      assert (await res.json()).get('web',False)==(flag=='enabled')

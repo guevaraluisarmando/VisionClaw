@@ -1,7 +1,7 @@
-name: JARVIS Ubuntu Enlaces
+name: JARVIS Ubuntu Dual
 on:
   push:
-    branches: [jarvis-enlaces]
+    branches: [jarvis-dual]
     paths: ['jarvis-linux/**', '.github/workflows/server-linux.yml']
   workflow_dispatch:
 permissions:
@@ -29,7 +29,7 @@ jobs:
           sudo systemd-creds decrypt --name=jarvis /tmp/jarvis.cred - | grep -q demo
       - uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-Enlaces-Ubuntu
+          name: JARVIS-Dual-Ubuntu
           path: |
             jarvis-linux/*.py
             jarvis-linux/*.sh

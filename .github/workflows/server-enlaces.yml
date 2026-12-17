@@ -1,7 +1,7 @@
-name: JARVIS Windows Enlaces
+name: JARVIS Windows Dual
 on:
   push:
-    branches: [jarvis-enlaces]
+    branches: [jarvis-dual]
     paths: ['jarvis-windows/**', '.github/workflows/server-enlaces.yml']
   workflow_dispatch:
 permissions:
@@ -23,7 +23,7 @@ jobs:
         run: python test_enlaces.py
       - uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-Enlaces-Windows
+          name: JARVIS-Dual-Windows
           path: |
             jarvis-windows/*.cmd
             jarvis-windows/jarvis_local.py

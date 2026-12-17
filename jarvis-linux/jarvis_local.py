@@ -17,12 +17,39 @@ from jarvis_search import lookup, SearchError
 # Each Python process must register LiveKit plugins on its main thread,
 # before the Windows worker dispatches jobs to background threads.
 try:
-    from livekit.plugins import google
+    from livekit.plugins import google, openai
 except ImportError as exc:
-    raise SystemExit(f"No se pudo cargar Gemini ({exc.name}). Revisa requirements.txt y ejecuta Iniciar.cmd.")
+    raise SystemExit(f"No se pudo cargar el motor de voz ({exc.name}). Revisa requirements.txt y ejecuta Iniciar.cmd.")
 
 HOST = "127.0.0.1"
 PORT = 8788
+
+
+def openai_key():
+    try:
+        target = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "jarvis"
+        return json.loads(target.read_text()).get("OPENAI_API_KEY", "").strip()
+    except (OSError, ValueError, KeyError):
+        return ""
+
+
+def realtime(voice):
+    from livekit.agents import llm
+    if voice not in ("gemini", "auto", "openai"):
+        raise ValueError("Motor inválido")
+    if voice != "openai":
+        primary = google.realtime.RealtimeModel(
+            model=os.environ["GEMINI_MODEL"], voice="Puck", api_version="v1beta")
+        if voice == "gemini":
+            return primary
+    key = openai_key()
+    if not key:
+        raise RuntimeError("Falta la clave de OpenAI")
+    alternative = openai.realtime.RealtimeModel(
+        api_key=key, model="gpt-realtime-mini", voice="marin")
+    if voice == "openai":
+        return alternative
+    return llm.RealtimeModelFallbackAdapter([primary, alternative])
 
 
 def make_app(code, issue):
@@ -52,13 +79,19 @@ def make_app(code, issue):
             raise web.HTTPBadRequest()
         if not isinstance(data, dict):
             raise web.HTTPBadRequest()
-        metadata = {"engine": "gemini"}
+        # Older clients sometimes sent engine=openai even though they only used Gemini.
+        voice = data.get("voice", "gemini")
+        if voice not in ("gemini", "auto", "openai"):
+            raise web.HTTPBadRequest()
+        if voice != "gemini" and not openai_key():
+            return web.json_response({"error": "Falta la clave de OpenAI. Revisa configurar.py en Ubuntu."}, status=422)
+        metadata = {"engine": voice}
         if data.get("source") in ("phone", "glasses"):
             metadata["source"] = data["source"]
         if data.get("web") == "enabled":
             metadata["web"] = True
         room = "vc-jarvis-" + secrets.token_hex(12)
-        return web.json_response(issue(room, metadata))
+        return web.json_response({**issue(room, metadata), "voice": voice})
 
     async def web_search(request):
         try:
@@ -147,9 +180,9 @@ async def entrypoint(ctx):
             raise
         report("Sala cerrada antes de detectar al iPhone")
         return
-    report("iPhone conectado, iniciando Gemini Live v1beta")
-    session = AgentSession(llm=google.realtime.RealtimeModel(
-        model=os.environ["GEMINI_MODEL"], voice="Puck", api_version="v1beta"))
+    voice = json.loads(phone.metadata or "{}").get("engine", "gemini")
+    report("Motor de voz solicitado: " + str(voice))
+    session = AgentSession(llm=realtime(voice))
     @session.on("agent_state_changed")
     def agent_state(event):
         report(f"Agente: {event.new_state}")

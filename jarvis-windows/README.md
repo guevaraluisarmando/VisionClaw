@@ -1,3 +1,8 @@
+# JARVIS Dual
+
+Actualiza primero el servidor. Gemini es la opción inicial. OpenAI usa gpt-realtime-mini y se factura por uso aparte de ChatGPT Plus. Auto inicia Gemini y puede transferir el contexto a OpenAI ante errores no recuperables. El límite de búsquedas no cubre voz ni imágenes. No hay tope monetario configurado. Usa el selector antes de llamar o en la llamada para reiniciar con otro motor. Las frases de cambio dependen de la transcripción y se habilitan por separado con la app visible. Evita conversaciones sensibles y desactiva los cambios por voz si hay otras personas cerca.
+ConfigurarOpenAI.cmd guarda la clave para voz y búsquedas. Si ya está guardada puedes usarla.
+
 # JARVIS Enlaces para Windows 11
 
 Extrae todo el paquete antes de usarlo. Necesitas Python 3.12 y el servidor privado de JARVIS.
@@ -9,7 +14,7 @@ Mantén Tailscale Serve privado en el puerto local 8788. No abras este puerto a 
 VerCodigo.cmd permite consultar tu código privado si la app lo pide.
 
 En el iPhone abre Enlaces para buscar sin cámara. Activa las búsquedas por voz antes de empezar
-una llamada si deseas que Gemini pueda solicitar búsquedas. Otras voces podrían activarlas.
+una llamada si deseas que el asistente pueda solicitar búsquedas. Otras voces podrían activarlas.
 La consulta se envía a OpenAI. Las búsquedas por voz y sus resúmenes también pasan por Gemini
 y LiveKit. Evita incluir datos sensibles. Las fuentes se guardan localmente en el iPhone.
 La app puede eliminar entradas antiguas sin favorito a partir de 100 entradas.
