@@ -659,10 +659,18 @@ final class LiveKitSession: NSObject, ObservableObject {
   }
 
   private func checkLookRequest(_ text: String, sender: String) {
-    guard economyMode, state == .connected, sender == room.localParticipant.identity?.stringValue else { return }
+    guard state == .connected, sender == room.localParticipant.identity?.stringValue else { return }
     let phrase = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es"))
       .lowercased().split(whereSeparator: { !$0.isLetter }).joined(separator: " ")
-    if phrase == "jarvis mira esto" { lookRequest &+= 1 }
+    if economyMode && phrase == "jarvis mira esto" { lookRequest &+= 1 }
+    guard UserDefaults.standard.bool(forKey: "dualVoiceSwitch"), UIApplication.shared.applicationState == .active else { return }
+    switch phrase.replacingOccurrences(of: " ", with: "") {
+    case "jarviscambiaachatgpt", "jarviscambiaaopenai":
+      UserDefaults.standard.set("openai", forKey: "dualEngineV1")
+    case "jarvisvuelveagemini", "jarviscambiaagemini":
+      UserDefaults.standard.set("gemini", forKey: "dualEngineV1")
+    default: break
+    }
   }
 
   private func showCaption(_ text: String, isAgent: Bool) {
@@ -686,6 +694,7 @@ final class LiveKitSession: NSObject, ObservableObject {
     let url: String
     let room: String
     let token: String
+    let voice: String?
   }
 
   /// The gateway holds the LiveKit secret and mints a short-lived per-user
@@ -705,7 +714,8 @@ final class LiveKitSession: NSObject, ObservableObject {
     // vocabulary the gateway accepts: iOS stores the phone case as "iphone"
     // while Android stores "phone", and the study wants one label across both.
     var body: [String: String] = [
-      "engine": SettingsManager.shared.intelligenceEngine.rawValue,
+      "engine": "gemini",
+      "voice": UserDefaults.standard.string(forKey: "dualEngineV1") ?? "gemini",
       "source": SettingsManager.shared.captureSource == .glasses ? "glasses" : "phone",
     ]
     // Only the opt-in travels; the default profile is the key's absence.
@@ -721,10 +731,13 @@ final class LiveKitSession: NSObject, ObservableObject {
         PrivateGateway.clear()
         SettingsManager.shared.accountStatus = nil
       }
-      let detail = OpenClawBridge.errorMessage(from: data) ?? "gateway error"
+      let detail = (try? JSONDecoder().decode([String:String].self, from: data))?["error"] ?? OpenClawBridge.errorMessage(from: data) ?? "gateway error"
       throw NSError(domain: "LiveKitSession", code: 1, userInfo: [NSLocalizedDescriptionKey: detail])
     }
     let ticket = try JSONDecoder().decode(Ticket.self, from: data)
+    guard ticket.voice == body["voice"] || (ticket.voice == nil && body["voice"] == "gemini") else {
+      throw NSError(domain: "Jarvis", code: 2, userInfo: [NSLocalizedDescriptionKey: "Actualiza el servidor a JARVIS Dual."])
+    }
     guard ticket.url.range(of: #"^wss://[a-zA-Z0-9-]+\.livekit\.cloud/?$"#, options: .regularExpression) != nil else {
       throw URLError(.badURL)
     }

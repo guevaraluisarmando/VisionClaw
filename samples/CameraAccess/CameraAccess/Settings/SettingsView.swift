@@ -63,10 +63,11 @@ struct SettingsView: View {
           .pickerStyle(.segmented)
         }
 
-        Section(header: Text("Gemini Live")) {
+        Section(header: Text("Asistente de voz")) {
+          DualEnginePicker()
           Toggle("Mostrar subtítulos", isOn: $showCaptions)
           Toggle("Modo accesible", isOn: $assistiveMode)
-          Text("Las llamadas usan LiveKit y Google Gemini.")
+
         }
         Section(header: Text("Servidor privado")) {
           GatewayStatusLabel(status: gatewayStatus)
@@ -114,4 +115,25 @@ struct SettingsView: View {
     }
   }
 
+}
+
+struct DualEnginePicker: View {
+  @AppStorage("dualEngineV1") private var engine = "gemini"
+  @AppStorage("dualVoiceSwitch") private var spoken = false
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Picker("Motor de voz", selection: $engine) {
+        Text("Gemini").tag("gemini")
+        Text("OpenAI").tag("openai")
+        Text("Auto").tag("auto")
+      }.pickerStyle(.segmented)
+      Text(engine == "auto" ? "Gemini primero. Si falla, OpenAI puede recibir el contexto y continuar la llamada con coste." : engine == "openai" ? "OpenAI Realtime mini · API de pago independiente de ChatGPT Plus." : "Gemini Live · Google")
+        .font(.footnote).foregroundStyle(.secondary)
+      Toggle("Permitir cambiar por voz", isOn: $spoken)
+      if spoken {
+        Text("Di «Jarvis, cambia a ChatGPT» o «Jarvis, vuelve a Gemini». Otra voz también podría activar la API de pago. Cambiar reinicia la llamada.")
+          .font(.caption)
+      }
+    }
+  }
 }

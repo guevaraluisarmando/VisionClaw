@@ -77,11 +77,12 @@ struct VisionRootView: View {
         ScrollView {
         VStack(spacing: 22) {
           Text("JARVIS").font(.largeTitle.bold())
-          Text("LiveKit y Google Gemini recibirán el audio de la llamada y las imágenes cuando actives una cámara.")
+          Text("LiveKit y el proveedor de voz elegido (Google u OpenAI) recibirán el audio de la llamada y las imágenes cuando actives una cámara.")
             .multilineTextAlignment(.center)
+          DualEnginePicker()
           InboxButton()
           Toggle("Búsquedas por voz con OpenAI", isOn: $allowSearch)
-          Text("Al pedir una búsqueda, Gemini enviará una consulta de texto a la API de OpenAI. Puede generar cargos. Las fuentes se guardan en este iPhone.")
+          Text("Al pedir una búsqueda, el asistente enviará una consulta de texto a la API de OpenAI. Puede generar cargos. Las fuentes se guardan en este iPhone.")
             .font(.footnote).foregroundStyle(.secondary)
           if let wearables {
             if paired {
@@ -178,7 +179,7 @@ struct AccessCodeView: View {
           SecureField("Código de VerCodigo.cmd", text: $code)
             .autocapitalization(.none).disableAutocorrection(true)
         }
-        Text("Al iniciar una llamada, LiveKit y Google Gemini recibirán el audio y las imágenes de la cámara seleccionada.")
+        Text("Al iniciar una llamada, LiveKit y el proveedor de voz elegido (Google u OpenAI) recibirán el audio y las imágenes de la cámara seleccionada.")
         Button(busy ? "Comprobando…" : "Conectar") {
           busy = true
           Task { await connect() }

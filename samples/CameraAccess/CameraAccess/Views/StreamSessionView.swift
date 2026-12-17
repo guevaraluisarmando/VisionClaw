@@ -26,7 +26,7 @@ struct StreamSessionView: View {
   @StateObject private var viewModel: StreamSessionViewModel
   @StateObject private var liveKit = LiveKitSession()
   @AppStorage(CaptureSource.defaultsKey) private var captureSourceRaw = CaptureSource.iPhoneCamera.rawValue
-  @AppStorage(IntelligenceEngine.defaultsKey) private var intelligenceRaw = IntelligenceEngine.openai.rawValue
+  @AppStorage("dualEngineV1") private var intelligenceRaw = "gemini"
   @AppStorage(SettingsManager.assistiveModeKey) private var assistiveMode = false
   @State private var glassesAutoStarted = false
 
@@ -187,6 +187,7 @@ struct StreamSessionView: View {
 struct EconomyCallView: View {
   @StateObject private var call = LiveKitSession()
   @StateObject private var camera: StreamSessionViewModel
+  @AppStorage("dualEngineV1") private var engine = "gemini"
   @State private var armed = false
   @State private var closing = false
   @State private var deadline: Date?
@@ -225,6 +226,7 @@ struct EconomyCallView: View {
       VStack(spacing: 18) {
         Text("JARVIS").font(.title.bold())
         Text(status).font(.headline)
+        DualEnginePicker().disabled(call.state == .connecting || closing)
         Text(route).font(.footnote)
         InboxButton()
         Button("Finalizar y volver", role: .destructive) { Task { await end() } }
@@ -254,8 +256,12 @@ struct EconomyCallView: View {
         }
       }.padding()
     }
-    .task {
+    .task(id: engine) {
       call.economyMode = true
+      if call.isActive {
+        await stopCamera()
+        await call.stop()
+      }
       guard !closing, !Task.isCancelled else { return }
       await call.start()
       idleEnd = Date().addingTimeInterval(60)
